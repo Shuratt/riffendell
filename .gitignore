@@ -1,0 +1,26 @@
+# Gradle & Build
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE (Android Studio / IntelliJ)
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# NDK / JNI / CMake (se usato llama.cpp)
+.cxx/
+.externalNativeBuild/
+
+# Modelli LLM locali & segreti
+*.gguf
+*.task
+*.bin
+*.tflite
+*.jks
+*.keystore
