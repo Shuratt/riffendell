@@ -2,6 +2,7 @@ package com.shuratt.riffendell.data.local.llm
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,14 +63,28 @@ class ModelManager @Inject constructor(
             runCatching {
                 _state.value = ModelState.Importing(null)
                 val targetFile = File(modelsDir, assetName)
+                val tmpFile = File(modelsDir, "$assetName.tmp")
+                tmpFile.delete()
+
                 context.assets.open("models/$assetName").use { input ->
-                    targetFile.outputStream().use { output ->
+                    tmpFile.outputStream().use { output ->
                         input.copyTo(output, bufferSize = 64 * 1024)
                     }
                 }
+                if (tmpFile.length() == 0L) {
+                    tmpFile.delete()
+                    error("Il file modello estratto è vuoto.")
+                }
+                targetFile.delete()
+                if (!tmpFile.renameTo(targetFile)) {
+                    tmpFile.delete()
+                    error("Impossibile finalizzare il file modello.")
+                }
+                Log.d(TAG, "Bundled model extracted: ${targetFile.absolutePath} (${targetFile.length()} bytes)")
                 _state.value = ModelState.Ready(targetFile.absolutePath, targetFile.name)
                 targetFile.absolutePath
             }.onFailure { err ->
+                Log.e(TAG, "Failed to extract bundled model", err)
                 _state.value = ModelState.Error(err.message ?: "Errore estrazione modello integrato")
             }.getOrNull()
         }
@@ -79,20 +94,30 @@ class ModelManager @Inject constructor(
         runCatching {
             _state.value = ModelState.Importing(null)
             val targetFile = File(modelsDir, "riffendell_llm.task")
+            val tmpFile = File(modelsDir, "riffendell_llm.task.tmp")
+            tmpFile.delete()
+
             context.contentResolver.openInputStream(uri)?.use { input ->
-                targetFile.outputStream().use { output ->
+                tmpFile.outputStream().use { output ->
                     input.copyTo(output, bufferSize = 64 * 1024)
                 }
             } ?: error("Impossibile aprire il file modello selezionato.")
 
-            if (targetFile.length() == 0L) {
-                targetFile.delete()
+            if (tmpFile.length() == 0L) {
+                tmpFile.delete()
                 error("Il file modello selezionato è vuoto.")
+            }
+
+            targetFile.delete()
+            if (!tmpFile.renameTo(targetFile)) {
+                tmpFile.delete()
+                error("Impossibile finalizzare il file modello importato.")
             }
 
             _state.value = ModelState.Ready(targetFile.absolutePath, targetFile.name)
             targetFile.absolutePath
         }.onFailure { err ->
+            Log.e(TAG, "Failed to import model from URI", err)
             _state.value = ModelState.Error(err.message ?: "Errore importazione modello")
         }
     }
@@ -110,5 +135,9 @@ class ModelManager @Inject constructor(
         } else {
             ModelState.NotInstalled
         }
+    }
+
+    private companion object {
+        const val TAG = "ModelManager"
     }
 }

@@ -101,9 +101,10 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            // Se già presente in locale, apri subito anche offline
+            // Se già presente in locale (e non è una bozza di fallback rigenerabile online), apri subito anche offline
             val cached = sheetRepository.getByVideoId(videoId)
-            if (cached != null) {
+            val isFallbackDraft = cached?.chordProContent?.contains("Bozza (LLM non disponibile", ignoreCase = true) == true
+            if (cached != null && (!isFallbackDraft || !uiState.value.isOnline)) {
                 generationStatus.value = GenerationStatus.Idle
                 onSheetReady(cached.id)
                 return@launch
@@ -140,6 +141,7 @@ class HomeViewModel @Inject constructor(
 
             val id = sheetRepository.saveSheet(
                 SongSheet(
+                    id = cached?.id ?: 0L,
                     videoId = videoId,
                     title = normalized.title.ifBlank { oEmbed.title },
                     artist = normalized.artist.ifBlank { oEmbed.authorName },
