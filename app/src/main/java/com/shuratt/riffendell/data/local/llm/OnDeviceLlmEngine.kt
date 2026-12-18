@@ -12,19 +12,27 @@ import javax.inject.Singleton
 class OnDeviceLlmEngine @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    suspend fun generate(modelPath: String, prompt: String): Result<String> = withContext(Dispatchers.Default) {
-        runCatching {
+    suspend fun generateChunks(
+        modelPath: String,
+        prompts: List<String>,
+    ): Result<List<String>> = withContext(Dispatchers.Default) {
+        try {
             val options = LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelPath)
-                .setMaxTokens(1536)
+                .setMaxTokens(1024)
                 .build()
 
             val inference = LlmInference.createFromOptions(context, options)
             try {
-                inference.generateResponse(prompt).trim()
+                val outputs = prompts.map { prompt ->
+                    inference.generateResponse(prompt).trim()
+                }
+                Result.success(outputs)
             } finally {
                 inference.close()
             }
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 }
