@@ -8,7 +8,7 @@ I diagrammi sono risolti localmente da un dizionario offline e resi via `Canvas`
 ## Requisiti e restrizioni
 - **Piattaforma:** Android nativo, Kotlin, Jetpack Compose (Material 3 custom Apple-inspired, Light/Dark), `minSdk 26`, `targetSdk 35`, portrait prioritario.
 - **Stack:** Hilt (DI), Room (persistenza offline-first), Ktor Client + Kotlinx Serialization, `android-youtube-player` (IFrame ToS-compliant), Compose `Canvas`.
-- **Inferenza On-Device:** MediaPipe LLM Inference (`tasks-genai`) o `llama.cpp` JNI con modello quantizzato scaricato in `filesDir` (non incluso nell'APK) e rilascio memoria post-generazione; consigliati dispositivi >= 6 GB RAM.
+- **Inferenza On-Device:** MediaPipe LLM Inference (`tasks-genai`) con modello quantizzato `Qwen2.5-0.5B-Instruct` (`.task`) incluso in `assets/models/` (estratto in `filesDir` al primo avvio) e rilascio memoria post-generazione; consigliati dispositivi >= 6 GB RAM.
 - **Dati & Privacy:** nessuna API AI esterna; uniche chiamate di rete per generazione sono YouTube (`oEmbed`/IFrame) e `LRCLIB` (`GET` testo brano).
 - **Offline-first:** libreria Preferiti, parsing ChordPro e diagrammi `Canvas` operano senza rete; mini-player disponibile solo online nel rispetto dei ToS YouTube (player visibile durante playback).
 - **Fuori scope MVP:** autenticazione/sync cloud, trasposizione/capotasto, auto-scroll sincronizzato, editing manuale accordi, export PDF/social.
@@ -27,7 +27,8 @@ riffendell/
         ├── main/
         │   ├── AndroidManifest.xml   # Permessi INTERNET/ACCESS_NETWORK_STATE, RiffendellApp
         │   ├── assets/
-        │   │   └── chords_guitar.json # Dizionario offline voicing chitarra (tasti, dita, corde o/x, barre)
+        │   │   ├── chords_guitar.json # Dizionario offline voicing chitarra (tasti, dita, corde o/x, barre)
+        │   │   └── models/            # Modello LLM quantizzato (.task) incluso nell'APK (non tracciato in Git)
         │   └── java/com/shuratt/riffendell/
         │       ├── RiffendellApp.kt  # Entry point Hilt (@HiltAndroidApp)
         │       ├── MainActivity.kt   # Single-Activity host Compose + tema Light/Dark

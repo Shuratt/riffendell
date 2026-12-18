@@ -3,10 +3,15 @@ package com.shuratt.riffendell.data.local.llm
 import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -24,14 +29,51 @@ class ModelManager @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val modelsDir = File(context.filesDir, "models").apply { mkdirs() }
+    private val extractionMutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val _state = MutableStateFlow<ModelState>(scanExistingModel())
     val state: StateFlow<ModelState> = _state.asStateFlow()
+
+    init {
+        if (_state.value !is ModelState.Ready) {
+            scope.launch { ensureBundledModelExtracted() }
+        }
+    }
 
     fun refresh() {
         _state.value = scanExistingModel()
     }
 
     fun getReadyModelPath(): String? = (state.value as? ModelState.Ready)?.modelPath
+
+    suspend fun ensureBundledModelExtracted(): String? = extractionMutex.withLock {
+        (scanExistingModel() as? ModelState.Ready)?.let { ready ->
+            _state.value = ready
+            return@withLock ready.modelPath
+        }
+
+        val assetName = runCatching {
+            context.assets.list("models")
+                ?.firstOrNull { it.endsWith(".task") || it.endsWith(".bin") }
+        }.getOrNull() ?: return@withLock null
+
+        return@withLock withContext(Dispatchers.IO) {
+            runCatching {
+                _state.value = ModelState.Importing(null)
+                val targetFile = File(modelsDir, assetName)
+                context.assets.open("models/$assetName").use { input ->
+                    targetFile.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                    }
+                }
+                _state.value = ModelState.Ready(targetFile.absolutePath, targetFile.name)
+                targetFile.absolutePath
+            }.onFailure { err ->
+                _state.value = ModelState.Error(err.message ?: "Errore estrazione modello integrato")
+            }.getOrNull()
+        }
+    }
 
     suspend fun importModelFromUri(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         runCatching {

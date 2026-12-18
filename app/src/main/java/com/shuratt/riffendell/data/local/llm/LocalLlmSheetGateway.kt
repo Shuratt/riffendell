@@ -13,7 +13,7 @@ class LocalLlmSheetGateway @Inject constructor(
         artist: String,
         lyrics: String,
     ): Result<String> {
-        val modelPath = modelManager.getReadyModelPath()
+        val modelPath = modelManager.getReadyModelPath() ?: modelManager.ensureBundledModelExtracted()
         if (modelPath != null) {
             val prompt = buildPrompt(title, artist, lyrics)
             val llmResult = llmEngine.generate(modelPath, prompt)
