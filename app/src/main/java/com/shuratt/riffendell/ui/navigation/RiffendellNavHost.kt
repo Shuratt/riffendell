@@ -1,14 +1,12 @@
 package com.shuratt.riffendell.ui.navigation
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.shuratt.riffendell.ui.home.HomeScreen
+import com.shuratt.riffendell.ui.sheet.SheetScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -26,14 +24,16 @@ fun RiffendellNavHost(modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         composable<HomeRoute> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Riffendell")
-            }
+            HomeScreen(
+                onOpenSheet = { songId ->
+                    navController.navigate(SheetRoute(songId))
+                },
+            )
         }
         composable<SheetRoute> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Sheet")
-            }
+            SheetScreen(
+                onBack = { navController.popBackStack() },
+            )
         }
     }
 }

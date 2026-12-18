@@ -1,0 +1,72 @@
+package com.shuratt.riffendell.data.local.llm
+
+import android.content.Context
+import android.net.Uri
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+sealed interface ModelState {
+    data object NotInstalled : ModelState
+    data class Importing(val progress: Float? = null) : ModelState
+    data class Ready(val modelPath: String, val fileName: String) : ModelState
+    data class Error(val message: String) : ModelState
+}
+
+@Singleton
+class ModelManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private val modelsDir = File(context.filesDir, "models").apply { mkdirs() }
+    private val _state = MutableStateFlow<ModelState>(scanExistingModel())
+    val state: StateFlow<ModelState> = _state.asStateFlow()
+
+    fun refresh() {
+        _state.value = scanExistingModel()
+    }
+
+    fun getReadyModelPath(): String? = (state.value as? ModelState.Ready)?.modelPath
+
+    suspend fun importModelFromUri(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            _state.value = ModelState.Importing(null)
+            val targetFile = File(modelsDir, "riffendell_llm.task")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                targetFile.outputStream().use { output ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
+                }
+            } ?: error("Impossibile aprire il file modello selezionato.")
+
+            if (targetFile.length() == 0L) {
+                targetFile.delete()
+                error("Il file modello selezionato è vuoto.")
+            }
+
+            _state.value = ModelState.Ready(targetFile.absolutePath, targetFile.name)
+            targetFile.absolutePath
+        }.onFailure { err ->
+            _state.value = ModelState.Error(err.message ?: "Errore importazione modello")
+        }
+    }
+
+    fun deleteModel() {
+        modelsDir.listFiles()?.forEach { it.delete() }
+        _state.value = ModelState.NotInstalled
+    }
+
+    private fun scanExistingModel(): ModelState {
+        val file = modelsDir.listFiles()
+            ?.firstOrNull { it.isFile && it.length() > 0L && (it.name.endsWith(".task") || it.name.endsWith(".bin")) }
+        return if (file != null) {
+            ModelState.Ready(file.absolutePath, file.name)
+        } else {
+            ModelState.NotInstalled
+        }
+    }
+}
